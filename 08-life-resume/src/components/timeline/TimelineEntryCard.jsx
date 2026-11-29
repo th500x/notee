@@ -9,6 +9,7 @@ import EntryDriveBlock from '@/components/timeline/EntryDriveBlock';
 import EntryLocationLine from '@/components/timeline/EntryLocationLine';
 import { renderEntrySharePosterBlob } from '@/utils/entrySharePosterRender.js';
 import { formatLifeResumeError } from '@/utils/lifeResumeErrors';
+import { groupMediaBySlot } from '@shared/utils/lifeResumeMediaRules.js';
 
 const VISIBILITY_LABELS = {
   public: '公开',
@@ -151,9 +152,19 @@ export default function TimelineEntryCard({
         </button>
       )}
 
-      <EntryMediaGallery media={entry.media} />
-      <EntryVideoPlayer media={entry.media} />
-      <EntryDocumentBlock media={entry.media} />
+      {groupMediaBySlot(entry.media).map((group) => {
+        const type = group.items[0]?.mediaType;
+        if (type === 'photo') {
+          return <EntryMediaGallery key={`photo-${group.slotIndex}`} media={group.items} />;
+        }
+        if (type === 'video') {
+          return <EntryVideoPlayer key={`video-${group.slotIndex}`} media={group.items} />;
+        }
+        if (type === 'document') {
+          return <EntryDocumentBlock key={`document-${group.slotIndex}`} media={group.items} />;
+        }
+        return null;
+      })}
       <EntryDriveBlock entry={entry} />
       <EntryLocationLine
         entry={entry}

@@ -7,6 +7,7 @@
 const bcrypt = require('bcrypt');
 const { validateNewAccountPassword } = require('../../shared/utils/accountPasswordRules.cjs');
 const { validateBirthDate, toPublicBirthday } = require('../../shared/utils/lifeResumeBirthday.cjs');
+const { isLionAccountId, validateAccountIdFormat } = require('../../shared/utils/lifeResumeUsername.cjs');
 
 /** 系统占位账号（游戏传书 sender_id 外键），禁止注册与登录 */
 const SYSTEM_ACCOUNT_ID = 'sys1';
@@ -46,16 +47,19 @@ function resolveRegisterClientIP(bodyClientIP, requestIp) {
   return '0.0.0.0';
 }
 
-/** 与前端 authUtils 一致：首位批次 0–9，后三位 A–Z / 0–9 */
+/** 与前端 authUtils 一致：首位批次 0–9，后三位 A–Z / 0–9。狮子号不进这个池。 */
 const REGISTER_ID_CHARSET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
 function randomRegisterCandidateId() {
-  const batch = Math.floor(Math.random() * 10);
-  let s = String(batch);
-  for (let i = 0; i < 3; i += 1) {
-    s += REGISTER_ID_CHARSET[Math.floor(Math.random() * REGISTER_ID_CHARSET.length)];
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const batch = Math.floor(Math.random() * 10);
+    let s = String(batch);
+    for (let i = 0; i < 3; i += 1) {
+      s += REGISTER_ID_CHARSET[Math.floor(Math.random() * REGISTER_ID_CHARSET.length)];
+    }
+    if (!isLionAccountId(s)) return s;
   }
-  return s;
+  throw new Error('无法生成非保留短号');
 }
 
 /**
@@ -102,7 +106,7 @@ function createAccountAuth(deps) {
       while (batch.length < batchSize && inMemAttempts < batchSize * 20) {
         inMemAttempts += 1;
         const id = randomRegisterCandidateId();
-        if (exclude.has(id) || seen.has(id)) continue;
+        if (exclude.has(id) || seen.has(id) || isLionAccountId(id)) continue;
         batch.push(id);
         seen.add(id);
       }
@@ -165,7 +169,15 @@ function createAccountAuth(deps) {
       return { ok: false, status: 400, error: '该ID不可注册' };
     }
 
-    const [existingId] = await pool.query('SELECT id FROM accounts WHERE id = ?', [id]);
+    const accountId = String(id).trim().toUpperCase();
+    if (isLionAccountId(accountId)) {
+      return { ok: false, status: 400, error: '该ID为保留号，不能注册' };
+    }
+    if (!validateAccountIdFormat(accountId)) {
+      return { ok: false, status: 400, error: '该ID格式不正确' };
+    }
+
+    const [existingId] = await pool.query('SELECT id FROM accounts WHERE id = ?', [accountId]);
     if (existingId.length > 0) {
       return { ok: false, status: 400, error: '该游戏ID已被注册，请返回重新选择ID' };
     }
@@ -204,7 +216,7 @@ function createAccountAuth(deps) {
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'real', 'active')
       `,
           [
-            id,
+            accountId,
             hashedPassword,
             birthCheck.birthYear,
             birthCheck.birthMonth,
@@ -230,7 +242,7 @@ function createAccountAuth(deps) {
         throw err;
       }
 
-      const [newAccount] = await connection.query('SELECT * FROM accounts WHERE id = ?', [id]);
+      const [newAccount] = await connection.query('SELECT * FROM accounts WHERE id = ?', [accountId]);
       if (!newAccount.length) {
         await connection.rollback();
         connection.release();

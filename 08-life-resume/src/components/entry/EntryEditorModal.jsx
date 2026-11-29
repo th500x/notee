@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useLifeAuth } from '@/contexts/LifeAuthContext';
 import {
   countGraphemes,
   LIFE_ENTRY_BODY_MAX,
@@ -7,7 +8,8 @@ import {
 } from '@shared/utils/lifeResumeGraphemeCount.js';
 import { LIFE_STAGE_UNKNOWN } from '@shared/utils/lifeResumeEntryTime.js';
 import { LIFE_ENTRY_TAGS } from '@shared/utils/lifeResumeEntryTags.js';
-import { validateMediaBundle } from '@shared/utils/lifeResumeMediaRules.js';
+import { deriveMediaBundleType, validateMediaBundle } from '@shared/utils/lifeResumeMediaRules.js';
+import { isPremiumAccountId } from '@shared/utils/lifeResumeUsername.js';
 import { createEntry, updateEntry, fetchResolveMapsUrl, fetchEntrySeries, createEntrySeries } from '@/services/lifeResumeApi';
 import {
   MAX_CUSTOM_ENTRY_SERIES_PER_USER,
@@ -98,6 +100,7 @@ function buildPayload(form, status, mediaBundleType, mediaItems) {
       mimeType: item.mimeType,
       sizeBytes: item.sizeBytes,
       sortOrder: item.sortOrder,
+      slotIndex: item.slotIndex ?? 0,
       originalFilename: item.originalFilename,
     })),
   };
@@ -224,6 +227,8 @@ export default function EntryEditorModal({
   onEntrySeriesCreated,
 }) {
   const navigate = useNavigate();
+  const { accountId } = useLifeAuth();
+  const premiumAccount = isPremiumAccountId(accountId);
   const [form, setForm] = useState(EMPTY_FORM);
   const [entrySeriesList, setEntrySeriesList] = useState([]);
   const [newSeriesOpen, setNewSeriesOpen] = useState(false);
@@ -275,6 +280,7 @@ export default function EntryEditorModal({
         mimeType: item.mimeType,
         sizeBytes: item.sizeBytes,
         sortOrder: item.sortOrder,
+        slotIndex: item.slotIndex ?? 0,
         originalFilename: item.originalFilename,
         url: item.url,
         thumbUrl: item.thumbUrl,
@@ -377,13 +383,16 @@ export default function EntryEditorModal({
         return '开启位置后须填写地点名称、粘贴 Google 地图链接，或填写经纬度';
       }
     }
+    const bundleType = premiumAccount ? deriveMediaBundleType(mediaItems) : mediaBundleType;
     const mediaCheck = validateMediaBundle(
-      mediaBundleType,
+      bundleType,
       mediaItems.map((item) => ({
         mediaType: item.mediaType,
         mimeType: item.mimeType,
         sizeBytes: item.sizeBytes,
-      }))
+        slotIndex: item.slotIndex ?? 0,
+      })),
+      { premium: premiumAccount }
     );
     if (!mediaCheck.ok) {
       return mediaCheck.error;
@@ -423,7 +432,8 @@ export default function EntryEditorModal({
         }
       }
 
-      const payload = buildPayload(formForPayload, status, mediaBundleType, mediaItems);
+      const bundleType = premiumAccount ? deriveMediaBundleType(mediaItems) : mediaBundleType;
+      const payload = buildPayload(formForPayload, status, bundleType, mediaItems);
       const result = isEdit
         ? await updateEntry(entry.id, payload)
         : await createEntry(payload);
@@ -622,6 +632,7 @@ export default function EntryEditorModal({
             initialPersistedOssKeys={initialPersistedOssKeys}
             saveCommittedRef={saveCommittedRef}
             disabled={saving}
+            premium={premiumAccount}
           />
 
           <EntryDriveFields

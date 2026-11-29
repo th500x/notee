@@ -5,6 +5,7 @@ import QRCode from 'qrcode';
 import { appConfig } from '@/config/appConfig';
 import { formatEntryTimeLabel } from '@shared/utils/lifeResumeEntryTime.js';
 import { countGraphemes } from '@shared/utils/lifeResumeGraphemeCount.js';
+import { groupMediaBySlot } from '@shared/utils/lifeResumeMediaRules.js';
 import { captureSharePosterElementToBlob } from '@/utils/entrySharePosterCapture.js';
 const jyhphsFontUrl = '/fonts/JYHPHS.woff2';
 
@@ -101,15 +102,21 @@ export function buildProfileSharePageUrl(accountId) {
 }
 
 function listShareablePhotos(media) {
-  return (Array.isArray(media) ? media : [])
-    .filter((item) => item.mediaType === 'photo' && (item.thumbUrl || item.url))
-    .slice(0, 3);
+  for (const group of groupMediaBySlot(media)) {
+    const photos = group.items.filter(
+      (item) => item.mediaType === 'photo' && (item.thumbUrl || item.url)
+    );
+    if (photos.length > 0) return photos.slice(0, 3);
+  }
+  return [];
 }
 
 function findShareableVideo(media) {
-  return (Array.isArray(media) ? media : []).find(
-    (item) => item.mediaType === 'video' && item.url
-  );
+  for (const group of groupMediaBySlot(media)) {
+    const video = group.items.find((item) => item.mediaType === 'video' && item.url);
+    if (video) return video;
+  }
+  return undefined;
 }
 
 /**

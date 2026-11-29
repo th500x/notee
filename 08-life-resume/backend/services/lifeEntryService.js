@@ -311,9 +311,9 @@ async function resolveLocationFields(input) {
   };
 }
 
-function resolveMediaInputOrThrow(input) {
+function resolveMediaInputOrThrow(input, accountId) {
   try {
-    return resolveMediaInputForSave(input);
+    return resolveMediaInputForSave(input, accountId);
   } catch (err) {
     if (err instanceof MediaServiceError) {
       throw new EntryServiceError(err.code, err.message, err.status);
@@ -488,7 +488,7 @@ async function createEntry(accountId, input) {
     locationMapsUrl: null,
   };
 
-  const parsedMedia = resolveMediaInputOrThrow(input);
+  const parsedMedia = resolveMediaInputOrThrow(input, id);
 
   let entrySeriesId = null;
   try {
@@ -594,7 +594,7 @@ async function updateEntry(accountId, entryId, input) {
   const locationFields = await resolveLocationFields(input);
 
   if (input.mediaBundleType != null || input.mediaItems != null) {
-    resolveMediaInputOrThrow(input);
+    resolveMediaInputOrThrow(input, id);
   }
 
   let entrySeriesId;

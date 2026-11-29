@@ -111,11 +111,31 @@ function assessUsernameChangeCooldown(usernameChangedAt, now = new Date()) {
   return { ok: false, availableAt, daysRemaining };
 }
 
-function validateAccountIdFormat(id) {
-  const normalized = String(id || '')
+function normalizeAccountId(id) {
+  return String(id || '')
     .trim()
     .toUpperCase();
-  return ACCOUNT_ID_RE.test(normalized);
+}
+
+/** 四位同一个字符：0000–9999 与 AAAA–ZZZZ，共 36 个。不进注册池。 */
+function isLionAccountId(id) {
+  const normalized = normalizeAccountId(id);
+  return /^([0-9A-Z])\1{3}$/.test(normalized);
+}
+
+/** 数字开头，且不是狮子号。现在注册发出的号都是这种。 */
+function isHonorAccountId(id) {
+  const normalized = normalizeAccountId(id);
+  return ACCOUNT_ID_RE.test(normalized) && !isLionAccountId(normalized);
+}
+
+/** 狮子号或荣耀号。字母开头、又不是狮子号的，不算。 */
+function isPremiumAccountId(id) {
+  return isLionAccountId(id) || isHonorAccountId(id);
+}
+
+function validateAccountIdFormat(id) {
+  return ACCOUNT_ID_RE.test(normalizeAccountId(id));
 }
 
 module.exports = {
@@ -124,5 +144,9 @@ module.exports = {
   isDefaultUsernameForAccount,
   validateUsername,
   assessUsernameChangeCooldown,
+  normalizeAccountId,
+  isLionAccountId,
+  isHonorAccountId,
+  isPremiumAccountId,
   validateAccountIdFormat,
 };

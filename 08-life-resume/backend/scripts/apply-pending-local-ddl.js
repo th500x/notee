@@ -36,6 +36,7 @@ const MIGRATION_FILES = [
   '016-eth-subscribe-week-signals.sql',
   '017-life-entries-tag-xueye-to-rensheng.sql',
   '018-eth-ma-signal-dismissals.sql',
+  '019-life-entry-media-slots.sql',
 ];
 
 const DEFAULT_DB_NAME = '00_notee';

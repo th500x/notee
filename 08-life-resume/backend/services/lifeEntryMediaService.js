@@ -8,6 +8,7 @@ const {
   validateMediaUploadRequest,
   extensionForMime,
 } = require('../../shared/utils/lifeResumeMediaRules.cjs');
+const { isPremiumAccountId } = require('../../shared/utils/lifeResumeUsername.cjs');
 const {
   promoteStagingObject,
   assertAccountOwnsKey,
@@ -29,6 +30,7 @@ function formatMediaRow(row, { includeOssKey = false, signUrls = true } = {}) {
     id: Number(row.id),
     entryId: Number(row.entry_id),
     mediaType: row.media_type,
+    slotIndex: row.slot_index != null ? Number(row.slot_index) : 0,
     mimeType: row.mime_type,
     sizeBytes: Number(row.size_bytes),
     sortOrder: Number(row.sort_order),
@@ -65,16 +67,18 @@ function normalizeIncomingMediaItems(rawItems) {
     mimeType: String(item.mimeType || '').trim().toLowerCase(),
     sizeBytes: Number(item.sizeBytes),
     sortOrder: Number(item.sortOrder) > 0 ? Number(item.sortOrder) : index + 1,
+    slotIndex: item.slotIndex,
     originalFilename: item.originalFilename ? String(item.originalFilename).slice(0, 255) : null,
   }));
 }
 
-function parseMediaInput(input) {
+function parseMediaInput(input, accountId) {
   const bundleType =
     input.mediaBundleType != null && input.mediaBundleType !== ''
       ? String(input.mediaBundleType).trim()
       : 'none';
   const rawItems = normalizeIncomingMediaItems(input.mediaItems);
+  const premium = isPremiumAccountId(accountId);
 
   for (const item of rawItems) {
     if (!item.ossKey) {
@@ -94,7 +98,7 @@ function parseMediaInput(input) {
     item.sizeBytes = uploadCheck.sizeBytes;
   }
 
-  const bundle = validateMediaBundle(bundleType, rawItems);
+  const bundle = validateMediaBundle(bundleType, rawItems, { premium });
   if (!bundle.ok) {
     throw new MediaServiceError(bundle.code, bundle.error);
   }
@@ -102,14 +106,14 @@ function parseMediaInput(input) {
   return bundle;
 }
 
-function resolveMediaInputForSave(input) {
+function resolveMediaInputForSave(input, accountId) {
   const hasMediaInput =
     input.mediaBundleType != null ||
     (Array.isArray(input.mediaItems) && input.mediaItems.length > 0);
   if (!hasMediaInput) {
     return { bundleType: 'none', items: [] };
   }
-  return parseMediaInput(input);
+  return parseMediaInput(input, accountId);
 }
 
 /**
@@ -132,13 +136,14 @@ async function bindParsedMediaToNewEntry(accountId, entryId, parsed, conn) {
     );
     await conn.execute(
       `INSERT INTO life_entry_media (
-        entry_id, account_id, media_type, oss_key, thumb_oss_key,
+        entry_id, account_id, media_type, slot_index, oss_key, thumb_oss_key,
         original_filename, mime_type, size_bytes, sort_order
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         eid,
         id,
         item.mediaType,
+        item.slotIndex ?? 0,
         finalKey,
         null,
         item.originalFilename,
@@ -157,7 +162,7 @@ async function listMediaRowsByEntryIds(entryIds) {
   return query(
     `SELECT * FROM life_entry_media
      WHERE entry_id IN (${placeholders})
-     ORDER BY entry_id ASC, sort_order ASC, id ASC`,
+     ORDER BY entry_id ASC, slot_index ASC, sort_order ASC, id ASC`,
     ids
   );
 }
@@ -185,7 +190,7 @@ async function attachMediaMapToEntries(entries, options = {}) {
 async function replaceEntryMedia(accountId, entryId, input) {
   const id = String(accountId || '').trim().toUpperCase();
   const eid = Number(entryId);
-  const parsed = parseMediaInput(input);
+  const parsed = parseMediaInput(input, id);
 
   const existingRows = await query('SELECT * FROM life_entry_media WHERE entry_id = ?', [eid]);
   const oldKeys = existingRows.flatMap((row) => [row.oss_key, row.thumb_oss_key].filter(Boolean));
@@ -215,13 +220,14 @@ async function replaceEntryMedia(accountId, entryId, input) {
     for (const item of finalizedItems) {
       await conn.execute(
         `INSERT INTO life_entry_media (
-          entry_id, account_id, media_type, oss_key, thumb_oss_key,
+          entry_id, account_id, media_type, slot_index, oss_key, thumb_oss_key,
           original_filename, mime_type, size_bytes, sort_order
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           eid,
           id,
           item.mediaType,
+          item.slotIndex ?? 0,
           item.ossKey,
           null,
           item.originalFilename,

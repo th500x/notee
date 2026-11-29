@@ -1,6 +1,7 @@
 /**
  * Auth helpers (aligned with 05 game authUtils fingerprint / ID batch).
  */
+import { isLionAccountId } from '@shared/utils/lifeResumeUsername.js';
 
 export function validateAccountIdFormat(id) {
   if (!id || id.length !== 4) return false;
@@ -46,7 +47,9 @@ export function generateBatchIds(batchNumber) {
   for (let i = 0; i < ID_CHARSET.length; i += 1) {
     for (let j = 0; j < ID_CHARSET.length; j += 1) {
       for (let k = 0; k < ID_CHARSET.length; k += 1) {
-        ids.push(prefix + ID_CHARSET[i] + ID_CHARSET[j] + ID_CHARSET[k]);
+        const candidate = prefix + ID_CHARSET[i] + ID_CHARSET[j] + ID_CHARSET[k];
+        if (isLionAccountId(candidate)) continue;
+        ids.push(candidate);
       }
     }
   }
@@ -71,7 +74,9 @@ export function getCurrentBatchInfo() {
       localStorage.setItem('idBatches', JSON.stringify(idBatches));
     }
 
-    const availableInBatch = idBatches[batch].filter((id) => !registeredIds.includes(id));
+    const availableInBatch = idBatches[batch].filter(
+      (id) => !registeredIds.includes(id) && !isLionAccountId(id)
+    );
     if (availableInBatch.length > 0) {
       return {
         currentBatch: batch,
