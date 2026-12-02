@@ -6,6 +6,7 @@ import {
   CHRONOLOGICAL_ENTRY_SERIES_NAME,
   filterEntriesByEntrySeriesId,
   normalizeEntrySeriesId,
+  resolveTimelineTabKey,
 } from '@shared/utils/lifeResumeEntrySeries.js';
 import { matchesFindQuery } from '@/utils/entryBodyFindReplace';
 import { useLifeAuth } from '@/contexts/LifeAuthContext';
@@ -19,6 +20,7 @@ import LifePathPreviewModal from '@/components/timeline/LifePathPreviewModal';
 import ProfileTagStats from '@/components/timeline/ProfileTagStats';
 import TagEntriesModal from '@/components/timeline/TagEntriesModal';
 import EntrySeriesSwitcher from '@/components/timeline/EntrySeriesSwitcher';
+import OrchardLogPanel from '@/components/orchard/OrchardLogPanel';
 import EntryBodyFindReplaceModal from '@/components/timeline/EntryBodyFindReplaceModal';
 import TimelineSection from '@/components/timeline/TimelineSection';
 import {
@@ -65,27 +67,23 @@ export default function TimelinePage() {
   const ownerId = (routeAccountId || '').toUpperCase();
   const isOwner = isLoggedIn && myAccountId && myAccountId.toUpperCase() === ownerId;
 
-  const activeEntrySeriesId = useMemo(() => {
-    const raw = searchParams.get('entrySeriesId');
-    let candidate;
-    if (raw == null || raw === '') {
-      candidate = timeline?.profile?.defaultEntrySeriesId ?? null;
-    } else {
-      const normalized = normalizeEntrySeriesId(raw);
-      candidate = Number.isNaN(normalized) ? null : normalized;
-    }
-
-    const list = timeline?.entrySeriesList || [];
-    if (!list.length) return candidate;
-
-    const allowedIds = list.map((series) =>
-      series.id == null ? null : Number(series.id)
-    );
-    if (allowedIds.some((id) => id === candidate || (id == null && candidate == null))) {
-      return candidate;
-    }
-    return list[0]?.id ?? null;
-  }, [searchParams, timeline?.profile?.defaultEntrySeriesId, timeline?.entrySeriesList]);
+  const entrySeriesList = timeline?.entrySeriesList || [];
+  const activeTabKey = useMemo(() => {
+    return resolveTimelineTabKey({
+      raw: searchParams.get('entrySeriesId'),
+      defaultTimelineKind: timeline?.profile?.defaultTimelineKind,
+      defaultEntrySeriesId: timeline?.profile?.defaultEntrySeriesId ?? null,
+      tabKeys: entrySeriesList.map((series) => series.key),
+    });
+  }, [
+    searchParams,
+    timeline?.profile?.defaultTimelineKind,
+    timeline?.profile?.defaultEntrySeriesId,
+    entrySeriesList,
+  ]);
+  const activeTab = entrySeriesList.find((series) => series.key === activeTabKey) || null;
+  const orchardActive = activeTab?.kind === 'orchard';
+  const activeEntrySeriesId = activeTab?.kind === 'series' ? Number(activeTab.id) : null;
 
   const { isSectionCollapsed, toggleSectionCollapsed, ensureSectionExpanded } = useTimelineSectionCollapse(
     ownerId,
@@ -166,29 +164,17 @@ export default function TimelinePage() {
     [displayEntries]
   );
 
-  const activeSeriesName = useMemo(() => {
-    const list = timeline?.entrySeriesList || [];
-    const found = list.find(
-      (series) =>
-        (activeEntrySeriesId == null && series.id == null) ||
-        Number(series.id) === Number(activeEntrySeriesId)
-    );
-    return found?.name || CHRONOLOGICAL_ENTRY_SERIES_NAME;
-  }, [timeline?.entrySeriesList, activeEntrySeriesId]);
+  const activeSeriesName = activeTab?.name || CHRONOLOGICAL_ENTRY_SERIES_NAME;
 
   useEffect(() => {
     setBodySearchFind('');
-  }, [activeEntrySeriesId]);
+  }, [activeTabKey]);
 
-  const handleSeriesChange = (seriesId) => {
+  const handleSeriesChange = (tabKey) => {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        if (seriesId == null) {
-          next.set('entrySeriesId', CHRONOLOGICAL_ENTRY_SERIES_KEY);
-        } else {
-          next.set('entrySeriesId', String(seriesId));
-        }
+        next.set('entrySeriesId', tabKey);
         return next;
       },
       { replace: true }
@@ -215,8 +201,10 @@ export default function TimelinePage() {
     showToast(status === 'published' ? '已发布' : '已保存', { type: 'success' });
     if (entry?.id != null) {
       const savedSeries = normalizeEntrySeriesId(entry.entrySeriesId);
-      if (!Number.isNaN(savedSeries) && savedSeries !== activeEntrySeriesId) {
-        handleSeriesChange(savedSeries);
+      const savedKey =
+        savedSeries == null ? CHRONOLOGICAL_ENTRY_SERIES_KEY : String(savedSeries);
+      if (!Number.isNaN(savedSeries) && savedKey !== activeTabKey) {
+        handleSeriesChange(savedKey);
       }
     }
     loadTimeline({ silent: true }).then(() => {
@@ -435,8 +423,8 @@ export default function TimelinePage() {
   const shownEntries = displayEntries;
   const searchActive = Boolean(bodySearchFind);
   const viewerIsOwner = timeline?.viewer?.isOwner || isOwner;
-  const entrySeriesList = timeline?.entrySeriesList || [];
   const hasAnyEntries = allEntries.length > 0;
+  const canEditOrchard = viewerIsOwner && profile?.profileStatus !== 'deactivated';
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-8 space-y-8">
@@ -448,7 +436,9 @@ export default function TimelinePage() {
           isOwner={viewerIsOwner}
           onCreateClick={openCreate}
           onFindReplaceClick={
-            viewerIsOwner && entries.length > 0 ? () => setFindReplaceOpen(true) : undefined
+            viewerIsOwner && !orchardActive && entries.length > 0
+              ? () => setFindReplaceOpen(true)
+              : undefined
           }
           onGenerateLifePathClick={viewerIsOwner ? handleGenerateLifePath : undefined}
           onPreviewLifePathClick={viewerIsOwner ? handlePreviewExistingDraft : undefined}
@@ -459,18 +449,34 @@ export default function TimelinePage() {
           lifePathCooldownHours={isOwner ? profile?.lifePathCooldownHours : undefined}
           lifePathGenerateAllowed={isOwner ? profile?.lifePathGenerateAllowed : true}
         />
-        <ProfileTagStats entries={entries} onTagClick={setTagFilterLabel} />
+        {!orchardActive && (
+          <ProfileTagStats entries={entries} onTagClick={setTagFilterLabel} />
+        )}
       </div>
 
       {entrySeriesList.length > 0 && (
         <EntrySeriesSwitcher
           seriesList={entrySeriesList}
-          activeEntrySeriesId={activeEntrySeriesId}
+          activeKey={activeTabKey}
           onChange={handleSeriesChange}
         />
       )}
 
-      {!hasAnyEntries && viewerIsOwner && (
+      {orchardActive && (
+        <OrchardLogPanel
+          orchardLog={timeline?.orchardLog}
+          canEdit={canEditOrchard}
+          onChange={(updater) => {
+            setTimeline((current) => {
+              if (!current) return current;
+              const nextLog = typeof updater === 'function' ? updater(current.orchardLog) : updater;
+              return { ...current, orchardLog: nextLog };
+            });
+          }}
+        />
+      )}
+
+      {!orchardActive && !hasAnyEntries && viewerIsOwner && (
         <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-slate-300">
           <p className="text-slate-600 mb-4">还没有片段，点击新建第一条</p>
           <button
@@ -483,7 +489,7 @@ export default function TimelinePage() {
         </div>
       )}
 
-      {searchActive && (
+      {searchActive && !orchardActive && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3">
           <p className="text-sm text-indigo-900">
             正文包含「{bodySearchFind}」：找到 {shownEntries.length} 条
@@ -498,13 +504,13 @@ export default function TimelinePage() {
         </div>
       )}
 
-      {searchActive && entries.length > 0 && shownEntries.length === 0 && (
+      {searchActive && !orchardActive && entries.length > 0 && shownEntries.length === 0 && (
         <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-slate-300">
           <p className="text-slate-600">当前系列没有正文包含「{bodySearchFind}」的片段</p>
         </div>
       )}
 
-      {hasAnyEntries && entries.length === 0 && viewerIsOwner && (
+      {!orchardActive && hasAnyEntries && entries.length === 0 && viewerIsOwner && (
         <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-slate-300">
           <p className="text-slate-600 mb-4">当前系列还没有片段</p>
           <button
@@ -517,19 +523,19 @@ export default function TimelinePage() {
         </div>
       )}
 
-      {hasAnyEntries && entries.length === 0 && !viewerIsOwner && (
+      {!orchardActive && hasAnyEntries && entries.length === 0 && !viewerIsOwner && (
         <div className="text-center py-12 bg-slate-50 rounded-2xl border border-slate-200">
           <p className="text-slate-600">该系列暂无公开内容</p>
         </div>
       )}
 
-      {!hasAnyEntries && !viewerIsOwner && (
+      {!orchardActive && !hasAnyEntries && !viewerIsOwner && (
         <div className="text-center py-12 bg-slate-50 rounded-2xl border border-slate-200">
           <p className="text-slate-600">暂无公开内容</p>
         </div>
       )}
 
-      {shownEntries.length > 0 && (
+      {!orchardActive && shownEntries.length > 0 && (
         <div className="space-y-2">
           {pinned.length > 0 && (
             <TimelineSection

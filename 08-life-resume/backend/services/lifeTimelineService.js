@@ -14,7 +14,9 @@ const {
 } = require('./lifeEntrySeriesService');
 const {
   buildVisibleEntrySeriesList,
+  withOrchardLogTab,
 } = require('../../shared/utils/lifeResumeEntrySeries.cjs');
+const { getPublicOrchardLog } = require('./lifeOrchardService');
 
 class TimelineServiceError extends Error {
   constructor(code, message, status = 404) {
@@ -35,6 +37,7 @@ function formatPublicProfile(row, publishedLifePath = null) {
     publishedLifePath: publishedLifePath || null,
     defaultEntrySeriesId:
       row.default_entry_series_id != null ? Number(row.default_entry_series_id) : null,
+    defaultTimelineKind: row.default_timeline_kind === 'orchard' ? 'orchard' : 'series',
   };
 }
 
@@ -111,11 +114,11 @@ async function getPublicTimeline(ownerAccountId, viewerAccountId, opts = {}) {
     includeOssKey: isOwner,
   });
 
-  const entrySeriesList = buildVisibleEntrySeriesList(
-    entriesWithMedia,
-    customSeries,
-    isOwner
+  const entrySeriesList = withOrchardLogTab(
+    buildVisibleEntrySeriesList(entriesWithMedia, customSeries, isOwner),
+    Number(profileRow.orchard_log_enabled) === 1
   );
+  const orchardLog = await getPublicOrchardLog(profileRow);
 
   const publicEntryCount = isOwner
     ? entryRows.filter((row) => row.status === 'published' && row.visibility === 'public').length
@@ -130,6 +133,7 @@ async function getPublicTimeline(ownerAccountId, viewerAccountId, opts = {}) {
       isLoggedIn: !!viewerId,
     },
     entrySeriesList,
+    orchardLog,
     entries: entriesWithMedia,
   };
 }

@@ -65,6 +65,8 @@ function formatProfileRow(row) {
     defaultGranteeAccountId: row.default_grantee_account_id,
     defaultEntrySeriesId:
       row.default_entry_series_id != null ? Number(row.default_entry_series_id) : null,
+    orchardLogEnabled: Number(row.orchard_log_enabled) === 1,
+    defaultTimelineKind: row.default_timeline_kind === 'orchard' ? 'orchard' : 'series',
     profileStatus: row.profile_status,
     deactivatedAt: toIso(row.deactivated_at),
     purgeScheduledAt: toIso(row.purge_scheduled_at),
@@ -275,6 +277,34 @@ async function updateProfileForAccount(accountId, patch = {}) {
       sets.push('default_entry_series_id = ?');
       params.push(normalized);
     }
+  }
+
+  let nextOrchardEnabled = Number(row.orchard_log_enabled) === 1;
+  if (patch.orchardLogEnabled !== undefined) {
+    if (patch.orchardLogEnabled !== true && patch.orchardLogEnabled !== false) {
+      throw new ProfileServiceError('INVALID_ORCHARD_LOG', '果树日志开关无效', 400);
+    }
+    nextOrchardEnabled = patch.orchardLogEnabled;
+  }
+
+  let nextTimelineKind = row.default_timeline_kind === 'orchard' ? 'orchard' : 'series';
+  if (patch.defaultTimelineKind !== undefined) {
+    const kind = String(patch.defaultTimelineKind || '').trim();
+    if (kind !== 'series' && kind !== 'orchard') {
+      throw new ProfileServiceError('INVALID_TIMELINE_KIND', '主页默认标签无效', 400);
+    }
+    nextTimelineKind = kind;
+  }
+  if (nextTimelineKind === 'orchard' && !nextOrchardEnabled) {
+    throw new ProfileServiceError('ORCHARD_LOG_DISABLED', '请先打开果树日志，再把它设为主页默认', 400);
+  }
+  if (nextOrchardEnabled !== (Number(row.orchard_log_enabled) === 1)) {
+    sets.push('orchard_log_enabled = ?');
+    params.push(nextOrchardEnabled ? 1 : 0);
+  }
+  if (nextTimelineKind !== (row.default_timeline_kind === 'orchard' ? 'orchard' : 'series')) {
+    sets.push('default_timeline_kind = ?');
+    params.push(nextTimelineKind);
   }
 
   if (sets.length === 0) {

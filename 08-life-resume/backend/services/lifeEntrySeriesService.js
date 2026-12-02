@@ -42,7 +42,8 @@ function formatSeriesRow(row) {
 }
 
 function formatSeriesListPayload(customRows) {
-  const custom = (customRows || []).map(formatSeriesRow);
+  // 这里收到的已是 formatSeriesRow 的结果。再格式化一次会找不到 entry_count，条数变成空。
+  const custom = customRows || [];
   return {
     chronological: {
       id: null,

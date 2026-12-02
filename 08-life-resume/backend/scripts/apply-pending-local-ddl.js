@@ -37,6 +37,8 @@ const MIGRATION_FILES = [
   '017-life-entries-tag-xueye-to-rensheng.sql',
   '018-eth-ma-signal-dismissals.sql',
   '019-life-entry-media-slots.sql',
+  '020-life-orchard-log.sql',
+  '021-life-orchard-month-plans.sql',
 ];
 
 const DEFAULT_DB_NAME = '00_notee';

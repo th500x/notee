@@ -3,6 +3,8 @@
  * 须与 lifeResumeEntrySeries.js 同步
  */
 
+const { ORCHARD_LOG_NAME, ORCHARD_LOG_TAB_KEY } = require('./lifeResumeOrchard.cjs');
+
 const CHRONOLOGICAL_ENTRY_SERIES_ID = null;
 const CHRONOLOGICAL_ENTRY_SERIES_KEY = 'chronological';
 const CHRONOLOGICAL_ENTRY_SERIES_NAME = '编年历';
@@ -30,10 +32,10 @@ function validateEntrySeriesName(name) {
   if (!text) {
     return { ok: false, error: '请填写系列名称', code: 'INVALID_ENTRY_SERIES_NAME' };
   }
-  if (text === CHRONOLOGICAL_ENTRY_SERIES_NAME) {
+  if (text === CHRONOLOGICAL_ENTRY_SERIES_NAME || text === ORCHARD_LOG_NAME) {
     return {
       ok: false,
-      error: `「${CHRONOLOGICAL_ENTRY_SERIES_NAME}」为内置系列名，请换一个名称`,
+      error: `「${text}」为内置名称，请换一个名称`,
       code: 'INVALID_ENTRY_SERIES_NAME',
     };
   }
@@ -70,14 +72,50 @@ function buildEntrySeriesSwitcherList(customSeries = []) {
       key: CHRONOLOGICAL_ENTRY_SERIES_KEY,
       name: CHRONOLOGICAL_ENTRY_SERIES_NAME,
       isBuiltin: true,
+      kind: 'chronological',
     },
     ...custom.map((row) => ({
       id: Number(row.id),
       key: String(row.id),
       name: row.name,
       isBuiltin: false,
+      kind: 'series',
     })),
   ];
+}
+
+function withOrchardLogTab(seriesList, enabled) {
+  const base = (seriesList || []).filter((item) => item && item.key !== ORCHARD_LOG_TAB_KEY);
+  if (!enabled) return base;
+  return [
+    ...base,
+    {
+      id: null,
+      key: ORCHARD_LOG_TAB_KEY,
+      name: ORCHARD_LOG_NAME,
+      isBuiltin: true,
+      kind: 'orchard',
+    },
+  ];
+}
+
+function resolveTimelineTabKey(input = {}) {
+  const keys = input.tabKeys || [];
+  let key = null;
+  const raw = input.raw;
+  if (raw == null || raw === '') {
+    if (input.defaultTimelineKind === 'orchard') key = ORCHARD_LOG_TAB_KEY;
+    else if (input.defaultEntrySeriesId == null) key = CHRONOLOGICAL_ENTRY_SERIES_KEY;
+    else key = String(input.defaultEntrySeriesId);
+  } else if (raw === ORCHARD_LOG_TAB_KEY) {
+    key = ORCHARD_LOG_TAB_KEY;
+  } else {
+    const normalized = normalizeEntrySeriesId(raw);
+    if (normalized == null) key = CHRONOLOGICAL_ENTRY_SERIES_KEY;
+    else if (!Number.isNaN(normalized)) key = String(normalized);
+  }
+  if (key && keys.includes(key)) return key;
+  return keys[0] || CHRONOLOGICAL_ENTRY_SERIES_KEY;
 }
 
 function buildVisibleEntrySeriesList(visibleEntries, customSeries, isOwner) {
@@ -105,4 +143,6 @@ module.exports = {
   filterEntriesByEntrySeriesId,
   buildEntrySeriesSwitcherList,
   buildVisibleEntrySeriesList,
+  withOrchardLogTab,
+  resolveTimelineTabKey,
 };

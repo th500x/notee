@@ -66,6 +66,8 @@ router.put('/me', requireAuth, async (req, res) => {
     if (body.pageDefaultVisibility !== undefined) patch.pageDefaultVisibility = body.pageDefaultVisibility;
     if (body.defaultGranteeAccountId !== undefined) patch.defaultGranteeAccountId = body.defaultGranteeAccountId;
     if (body.defaultEntrySeriesId !== undefined) patch.defaultEntrySeriesId = body.defaultEntrySeriesId;
+    if (body.orchardLogEnabled !== undefined) patch.orchardLogEnabled = body.orchardLogEnabled;
+    if (body.defaultTimelineKind !== undefined) patch.defaultTimelineKind = body.defaultTimelineKind;
 
     const data = await updateProfileForAccount(accountId, patch);
     return res.json({ success: true, data });

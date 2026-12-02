@@ -152,6 +152,60 @@ export async function deleteEntrySeries(seriesId) {
   });
 }
 
+export async function createOrchardRegion(name) {
+  return lifeResumeFetch('/orchard/regions', {
+    method: 'POST',
+    body: JSON.stringify({ name }),
+  });
+}
+
+export async function updateOrchardRegion(regionId, name) {
+  return lifeResumeFetch(`/orchard/regions/${regionId}`, {
+    method: 'PUT',
+    body: JSON.stringify({ name }),
+  });
+}
+
+export async function deleteOrchardRegion(regionId) {
+  return lifeResumeFetch(`/orchard/regions/${regionId}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function createOrchardTree(body) {
+  return lifeResumeFetch('/orchard/trees', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function updateOrchardTree(treeId, body) {
+  return lifeResumeFetch(`/orchard/trees/${treeId}`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteOrchardTree(treeId) {
+  return lifeResumeFetch(`/orchard/trees/${treeId}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function setOrchardFertilizerDate(treeId, body) {
+  return lifeResumeFetch(`/orchard/trees/${treeId}/fertilizer-date`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function setOrchardMonthPlan(treeId, body) {
+  return lifeResumeFetch(`/orchard/trees/${treeId}/fertilizer-plan`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  });
+}
+
 /** GET /api/life-resume/home/public-cards — browse public profiles (no auth) */
 export async function fetchPublicHomeCards() {
   const url = `${appConfig.lifeResumeApiBase}/home/public-cards`;

@@ -5,8 +5,9 @@ import {
   MAX_CUSTOM_ENTRY_SERIES_PER_USER,
   validateEntrySeriesName,
 } from '@shared/utils/lifeResumeEntrySeries.js';
+import { ORCHARD_LOG_NAME } from '@shared/utils/lifeResumeOrchard.js';
 
-export default function EntrySeriesSwitcher({ seriesList, activeEntrySeriesId, onChange }) {
+export default function EntrySeriesSwitcher({ seriesList, activeKey, onChange }) {
   if (!seriesList?.length) return null;
 
   return (
@@ -16,9 +17,7 @@ export default function EntrySeriesSwitcher({ seriesList, activeEntrySeriesId, o
       aria-label="人生片段系列"
     >
       {seriesList.map((series) => {
-        const isActive =
-          (activeEntrySeriesId == null && series.id == null) ||
-          Number(activeEntrySeriesId) === Number(series.id);
+        const isActive = series.key === activeKey;
         return (
           <button
             key={series.key}
@@ -31,7 +30,7 @@ export default function EntrySeriesSwitcher({ seriesList, activeEntrySeriesId, o
                 ? 'bg-indigo-600 text-white border-indigo-600'
                 : 'bg-white text-slate-700 border-slate-300 hover:border-indigo-300',
             ].join(' ')}
-            onClick={() => onChange(series.id)}
+            onClick={() => onChange(series.key)}
           >
             {series.name}
           </button>
@@ -89,8 +88,7 @@ export function NewEntrySeriesModal({ open, onClose, onCreated, createSeries }) 
       >
         <h3 className="text-lg font-semibold text-slate-900">新建系列</h3>
         <p className="text-sm text-slate-600">
-          名称最多 {ENTRY_SERIES_NAME_MAX_CJK} 个汉字；内置「{CHRONOLOGICAL_ENTRY_SERIES_NAME}
-          」不可用作自定义名。每账号最多 {MAX_CUSTOM_ENTRY_SERIES_PER_USER} 个自定义系列。
+          名称最多 {ENTRY_SERIES_NAME_MAX_CJK} 个汉字；内置「{CHRONOLOGICAL_ENTRY_SERIES_NAME}」「{ORCHARD_LOG_NAME}」不可用作自定义名。每账号最多 {MAX_CUSTOM_ENTRY_SERIES_PER_USER} 个自定义系列。
         </p>
         <input
           className="w-full rounded-lg border border-slate-300 px-3 py-2"

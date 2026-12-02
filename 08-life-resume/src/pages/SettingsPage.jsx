@@ -22,10 +22,13 @@ import {
   updateEntrySeries,
 } from '@/services/lifeResumeApi';
 import {
+  CHRONOLOGICAL_ENTRY_SERIES_KEY,
   CHRONOLOGICAL_ENTRY_SERIES_NAME,
   validateEntrySeriesName,
   ENTRY_SERIES_NAME_MAX_CJK,
+  withOrchardLogTab,
 } from '@shared/utils/lifeResumeEntrySeries.js';
+import { ORCHARD_LOG_TAB_KEY } from '@shared/utils/lifeResumeOrchard.js';
 import { formatLifeResumeError } from '@/utils/lifeResumeErrors';
 
 const VISIBILITY_OPTIONS = [
@@ -68,6 +71,8 @@ export default function SettingsPage() {
   const [passwordMsg, setPasswordMsg] = useState(null);
   const [passwordSubmitting, setPasswordSubmitting] = useState(false);
   const [defaultEntrySeriesId, setDefaultEntrySeriesId] = useState(null);
+  const [defaultTimelineKind, setDefaultTimelineKind] = useState('series');
+  const [orchardLogEnabled, setOrchardLogEnabled] = useState(false);
   const [renamingSeries, setRenamingSeries] = useState(null);
   const [renameValue, setRenameValue] = useState('');
   const [deletingSeries, setDeletingSeries] = useState(null);
@@ -75,7 +80,10 @@ export default function SettingsPage() {
   const [seriesActionLoading, setSeriesActionLoading] = useState(false);
 
   const isDeactivated = profile?.profileStatus === 'deactivated';
-  const entrySeriesOptions = profile?.entrySeries?.switcher || [];
+  const entrySeriesOptions = withOrchardLogTab(
+    profile?.entrySeries?.switcher || [],
+    orchardLogEnabled
+  );
   const customSeries = profile?.entrySeries?.custom || [];
 
   useEffect(() => {
@@ -84,6 +92,12 @@ export default function SettingsPage() {
     setVisibility(profile.pageDefaultVisibility || 'public');
     setGranteeId(profile.defaultGranteeAccountId || '');
     setDefaultEntrySeriesId(profile.defaultEntrySeriesId ?? null);
+    setOrchardLogEnabled(profile.orchardLogEnabled === true);
+    setDefaultTimelineKind(
+      profile.orchardLogEnabled === true && profile.defaultTimelineKind === 'orchard'
+        ? 'orchard'
+        : 'series'
+    );
   }, [profile]);
 
   useEffect(() => {
@@ -129,6 +143,8 @@ export default function SettingsPage() {
         pageDefaultVisibility: visibility,
         defaultGranteeAccountId: visibility === 'specific' ? normalizeAccountId(granteeId) : null,
         defaultEntrySeriesId,
+        orchardLogEnabled,
+        defaultTimelineKind: orchardLogEnabled && defaultTimelineKind === 'orchard' ? 'orchard' : 'series',
       });
       showToast('已保存', { type: 'success' });
     } catch (err) {
@@ -379,23 +395,61 @@ export default function SettingsPage() {
         <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
           <h2 className="font-semibold text-slate-900">主页默认系列</h2>
           <p className="text-sm text-slate-600">
-            访客打开你的公开页时，默认展示哪个系列；访客仍可自行切换。
+            访客打开你的公开页时，默认先看到哪一个标签；访客仍可自行切换。
           </p>
           <select
             className="w-full rounded-lg border border-slate-300 px-3 py-2 disabled:bg-slate-50"
-            value={defaultEntrySeriesId == null ? '' : String(defaultEntrySeriesId)}
+            value={
+              defaultTimelineKind === 'orchard'
+                ? ORCHARD_LOG_TAB_KEY
+                : defaultEntrySeriesId == null
+                  ? CHRONOLOGICAL_ENTRY_SERIES_KEY
+                  : String(defaultEntrySeriesId)
+            }
             disabled={isDeactivated}
             onChange={(e) => {
               const v = e.target.value;
-              setDefaultEntrySeriesId(v === '' ? null : Number(v));
+              if (v === ORCHARD_LOG_TAB_KEY) {
+                setDefaultTimelineKind('orchard');
+                return;
+              }
+              setDefaultTimelineKind('series');
+              setDefaultEntrySeriesId(
+                v === CHRONOLOGICAL_ENTRY_SERIES_KEY ? null : Number(v)
+              );
             }}
           >
             {entrySeriesOptions.map((series) => (
-              <option key={series.key} value={series.id == null ? '' : String(series.id)}>
+              <option key={series.key} value={series.key}>
                 {series.name}
               </option>
             ))}
           </select>
+        </section>
+
+        <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+          <h2 className="font-semibold text-slate-900">果树日志</h2>
+          <p className="text-sm text-slate-600">
+            打开后，主页标签里会在自定义系列后面出现「果树日志」。关掉只是不显示，已经记下的地区和施肥日期还在。打开你主页的人也能看到。
+          </p>
+          <label
+            className={[
+              'flex items-center gap-3',
+              isDeactivated ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer',
+            ].join(' ')}
+          >
+            <input
+              type="checkbox"
+              checked={orchardLogEnabled}
+              disabled={isDeactivated}
+              onChange={(event) => {
+                const enabled = event.target.checked;
+                setOrchardLogEnabled(enabled);
+                if (!enabled) setDefaultTimelineKind('series');
+              }}
+            />
+            <span className="text-sm text-slate-800">使用果树日志</span>
+          </label>
         </section>
 
         {customSeries.length > 0 && (
