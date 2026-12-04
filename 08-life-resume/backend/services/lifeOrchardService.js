@@ -417,6 +417,52 @@ async function setMonthPlan(accountId, rawTreeId, input = {}) {
   return presentTree(id, treeId);
 }
 
+async function syncMonthPlans(accountId, rawTreeId) {
+  const id = await assertOrchardEditable(accountId);
+  const treeId = parsePositiveId(rawTreeId, '果树不存在');
+  await findOwnedTree(id, treeId);
+  const targetIds = await transaction(async (conn) => {
+    const [locked] = await conn.execute(
+      'SELECT id, name, region_id FROM life_orchard_trees WHERE id = ? AND account_id = ? FOR UPDATE',
+      [treeId, id]
+    );
+    if (!locked.length) {
+      throw new OrchardServiceError('ORCHARD_NOT_FOUND', '果树不存在', 404);
+    }
+    const [targets] = await conn.execute(
+      `SELECT id FROM life_orchard_trees
+       WHERE account_id = ? AND name = ? AND region_id <> ?
+       ORDER BY id ASC
+       FOR UPDATE`,
+      [id, locked[0].name, locked[0].region_id]
+    );
+    if (!targets.length) {
+      throw new OrchardServiceError('ORCHARD_SYNC_NONE', '其他地区没有同名果树', 400);
+    }
+    const [plans] = await conn.execute(
+      'SELECT month, plan_text FROM life_orchard_month_plans WHERE tree_id = ? ORDER BY month ASC',
+      [treeId]
+    );
+    const ids = [];
+    for (const target of targets) {
+      await conn.execute('DELETE FROM life_orchard_month_plans WHERE tree_id = ?', [target.id]);
+      for (const plan of plans) {
+        await conn.execute(
+          'INSERT INTO life_orchard_month_plans (tree_id, month, plan_text) VALUES (?, ?, ?)',
+          [target.id, plan.month, plan.plan_text]
+        );
+      }
+      ids.push(Number(target.id));
+    }
+    return ids;
+  });
+  const trees = [];
+  for (const targetId of targetIds) {
+    trees.push(await presentTree(id, targetId));
+  }
+  return { trees };
+}
+
 module.exports = {
   OrchardServiceError,
   getPublicOrchardLog,
@@ -428,4 +474,5 @@ module.exports = {
   deleteTree,
   setFertilizerDate,
   setMonthPlan,
+  syncMonthPlans,
 };

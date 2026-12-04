@@ -14,6 +14,7 @@ const {
   deleteTree,
   setFertilizerDate,
   setMonthPlan,
+  syncMonthPlans,
 } = require('../services/lifeOrchardService');
 
 const router = express.Router();
@@ -82,6 +83,15 @@ router.put('/trees/:id/fertilizer-plan', requireAuth, async (req, res) => {
 router.put('/trees/:id/fertilizer-date', requireAuth, async (req, res) => {
   try {
     const data = await setFertilizerDate(req.player.sub, req.params.id, bodyOf(req));
+    return res.json({ success: true, data });
+  } catch (err) {
+    return handleError(res, err);
+  }
+});
+
+router.post('/trees/:id/sync-fertilizer-plans', requireAuth, async (req, res) => {
+  try {
+    const data = await syncMonthPlans(req.player.sub, req.params.id);
     return res.json({ success: true, data });
   } catch (err) {
     return handleError(res, err);

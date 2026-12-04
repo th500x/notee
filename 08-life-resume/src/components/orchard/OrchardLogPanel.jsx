@@ -7,6 +7,7 @@ import {
   deleteOrchardTree,
   setOrchardFertilizerDate,
   setOrchardMonthPlan,
+  syncOrchardMonthPlans,
   updateOrchardRegion,
   updateOrchardTree,
 } from '@/services/lifeResumeApi';
@@ -17,6 +18,7 @@ import {
   validateOrchardRegionName,
   validateOrchardTreeInput,
 } from '@shared/utils/lifeResumeOrchard.js';
+import { downloadOrchardMonthPlanCard } from '@/utils/orchardMonthPlanCard';
 
 function replaceRegion(orchardLog, region) {
   const regions = orchardLog?.regions || [];
@@ -75,6 +77,7 @@ export default function OrchardLogPanel({ orchardLog, canEdit, onChange }) {
   const [newTreeName, setNewTreeName] = useState('');
   const [drafts, setDrafts] = useState({});
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [busyKey, setBusyKey] = useState('');
   const [pendingDate, setPendingDate] = useState('');
   const dateChain = useRef(Promise.resolve());
@@ -95,6 +98,10 @@ export default function OrchardLogPanel({ orchardLog, canEdit, onChange }) {
   useEffect(() => {
     setRegionName(selected?.name || '');
   }, [selected?.id, selected?.name]);
+
+  useEffect(() => {
+    setNotice('');
+  }, [selected?.id]);
 
   const run = async (key, action) => {
     setError('');
@@ -171,6 +178,11 @@ export default function OrchardLogPanel({ orchardLog, canEdit, onChange }) {
           {error}
         </p>
       )}
+      {notice && (
+        <p className="text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+          {notice}
+        </p>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {regions.map((region) => (
@@ -240,6 +252,36 @@ export default function OrchardLogPanel({ orchardLog, canEdit, onChange }) {
           >
             删除地区
           </button>
+          <button
+            type="button"
+            className="px-3 py-2 rounded-lg border border-slate-300 text-sm disabled:opacity-50"
+            disabled={busyKey === `month-card-${selected.id}` || !selected.trees.length}
+            onClick={() => {
+              const now = new Date();
+              const month = now.getMonth() + 1;
+              const year = now.getFullYear();
+              const trees = selected.trees.map((tree) => {
+                const draft = drafts[tree.id] || treeDraftFrom(tree);
+                const planItem = (tree.fertilizerPlans || []).find((item) => Number(item.month) === month);
+                return {
+                  name: draft.name.trim() || tree.name,
+                  quantity: String(draft.quantity ?? '').trim(),
+                  sizeText: String(draft.sizeText ?? '').trim(),
+                  note: String(draft.note ?? '').trim(),
+                  plan: planItem?.plan ? String(planItem.plan).trim() : '',
+                };
+              });
+              setNotice('');
+              run(`month-card-${selected.id}`, () => downloadOrchardMonthPlanCard({
+                regionName: selected.name,
+                year,
+                month,
+                trees,
+              }));
+            }}
+          >
+            本月施肥方案
+          </button>
         </div>
       )}
 
@@ -251,7 +293,7 @@ export default function OrchardLogPanel({ orchardLog, canEdit, onChange }) {
               tree={tree}
               canEdit={canEdit}
               draft={drafts[tree.id] || treeDraftFrom(tree)}
-              busy={busyKey === `tree-${tree.id}`}
+              busy={busyKey === `tree-${tree.id}` || busyKey === `sync-${tree.id}`}
               pendingDate={pendingDate.startsWith(`${tree.id}:`) ? pendingDate.slice(String(tree.id).length + 1) : ''}
               onDraft={(next) => setDrafts((current) => ({ ...current, [tree.id]: next }))}
               onSave={() => {
@@ -275,6 +317,49 @@ export default function OrchardLogPanel({ orchardLog, canEdit, onChange }) {
                     delete next[tree.id];
                     return next;
                   });
+                });
+              }}
+              onSync={() => {
+                const draft = drafts[tree.id] || treeDraftFrom(tree);
+                if (draft.name.trim() !== tree.name) {
+                  setNotice('');
+                  setError('请先保存这棵果树的名字，再同步施肥方案');
+                  return;
+                }
+                const targets = [];
+                for (const region of regions) {
+                  if (region.id === tree.regionId) continue;
+                  for (const item of region.trees) {
+                    if (item.name === tree.name) targets.push(`${region.name}的「${item.name}」`);
+                  }
+                }
+                if (!targets.length) {
+                  setNotice('');
+                  setError('其他地区没有同名果树');
+                  return;
+                }
+                if (!window.confirm(`把每个月的施肥方案同步到${targets.join('、')}？会按这个日历覆盖，空着的月份也会清掉。`)) {
+                  return;
+                }
+                setNotice('');
+                run(`sync-${tree.id}`, async () => {
+                  const res = await new Promise((resolve, reject) => {
+                    dateChain.current = dateChain.current
+                      .catch(() => {})
+                      .then(() => syncOrchardMonthPlans(tree.id))
+                      .then(resolve)
+                      .catch(reject);
+                  });
+                  const synced = res.data && res.data.trees;
+                  if (!Array.isArray(synced) || !synced.length) {
+                    throw new Error('其他地区没有同名果树');
+                  }
+                  onChange((current) => {
+                    let next = current;
+                    for (const item of synced) next = replaceTree(next, item);
+                    return next;
+                  });
+                  setNotice(`已同步到${targets.join('、')}`);
                 });
               }}
               onDelete={() => {
@@ -350,6 +435,7 @@ function TreeCard({
   pendingDate,
   onDraft,
   onSave,
+  onSync,
   onDelete,
   onSavePlan,
   onToggleDate,
@@ -430,7 +516,7 @@ function TreeCard({
       </div>
 
       {canEdit && (
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           <button
             type="button"
             disabled={busy || !draft.name.trim()}
@@ -438,6 +524,14 @@ function TreeCard({
             onClick={onSave}
           >
             保存这棵果树
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            className="px-3 py-2 rounded-lg border border-slate-300 text-sm disabled:opacity-50"
+            onClick={onSync}
+          >
+            施肥方案同步
           </button>
           <button type="button" className="px-3 py-2 text-sm text-red-600" onClick={onDelete}>
             删除

@@ -206,6 +206,12 @@ export async function setOrchardMonthPlan(treeId, body) {
   });
 }
 
+export async function syncOrchardMonthPlans(treeId) {
+  return lifeResumeFetch(`/orchard/trees/${treeId}/sync-fertilizer-plans`, {
+    method: 'POST',
+  });
+}
+
 /** GET /api/life-resume/home/public-cards — browse public profiles (no auth) */
 export async function fetchPublicHomeCards() {
   const url = `${appConfig.lifeResumeApiBase}/home/public-cards`;
