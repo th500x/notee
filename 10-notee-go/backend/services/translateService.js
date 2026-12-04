@@ -47,7 +47,7 @@ async function callGoogle(texts, target) {
 
 /**
  * @param {string[]} texts
- * @param {string} target `en` or `zh`
+ * @param {string} target `en`, `zh` or `th`
  * @returns {Promise<string[]>}
  */
 async function translateTexts(texts, target) {
@@ -55,7 +55,7 @@ async function translateTexts(texts, target) {
     throw httpError(400, 'texts must be 1–20 strings', 'TRANSLATE_BAD_BATCH');
   }
   const google = googleTarget(target);
-  if (!google) throw httpError(400, 'target must be en or zh', 'TRANSLATE_BAD_TARGET');
+  if (!google) throw httpError(400, 'target must be en, zh or th', 'TRANSLATE_BAD_TARGET');
 
   const out = new Array(texts.length);
   const pending = [];

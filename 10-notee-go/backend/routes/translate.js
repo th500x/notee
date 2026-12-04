@@ -1,6 +1,6 @@
 /**
  * POST /api/notee-go/translate — Cloud Translation proxy. No login.
- * Body: { target: "en"|"zh", texts: string[] }
+ * Body: { target: "en"|"zh"|"th", texts: string[] }
  */
 
 const express = require('express');

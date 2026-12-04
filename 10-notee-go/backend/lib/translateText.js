@@ -5,6 +5,7 @@
 const TARGETS = {
   en: 'en',
   zh: 'zh-CN',
+  th: 'th',
 };
 
 const MAX_TEXTS = 20;

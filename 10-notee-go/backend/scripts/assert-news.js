@@ -160,7 +160,9 @@ assert.strictEqual(bangkokDate('nope'), '');
 
 assert.strictEqual(googleTarget('zh'), 'zh-CN');
 assert.strictEqual(googleTarget('en'), 'en');
-assert.strictEqual(googleTarget('th'), null);
+assert.strictEqual(googleTarget('th'), 'th');
+assert.strictEqual(googleTarget('ja'), null);
+assert.strictEqual(sameLanguage('th', 'th'), true);
 assert.strictEqual(sameLanguage('zh', 'zh-CN'), true);
 assert.strictEqual(sameLanguage('en', 'zh-CN'), false);
 assert.strictEqual(MAX_CHARS, 200);
